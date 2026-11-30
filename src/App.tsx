@@ -15,6 +15,7 @@ import {
   deleteRecommendationInFirestore,
   loadGuestVotes,
   normalizeTurkish,
+  sanitizeExistingAuthorNamesIfAdmin,
   saveGuestVote,
   seedInitialRecommendationsIfEmpty,
   submitVoteInFirestore,
@@ -53,6 +54,7 @@ export default function App() {
 
   const toastTimerRef = useRef<number | null>(null);
   const seededOnceRef = useRef(false);
+  const sanitizedAuthorNamesOnceRef = useRef(false);
   const searchContainerRef = useRef<HTMLDivElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -94,6 +96,10 @@ export default function App() {
       setAuthReady(true);
       if (currentUser && currentUser.emailVerified) {
         void cleanupRemovedRecommendationsIfAuthorized();
+        if (currentUser.email === ADMIN_EMAIL && !sanitizedAuthorNamesOnceRef.current) {
+          sanitizedAuthorNamesOnceRef.current = true;
+          void sanitizeExistingAuthorNamesIfAdmin(currentUser);
+        }
       } else {
         setUserVotes({});
       }

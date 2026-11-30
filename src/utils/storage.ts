@@ -11,6 +11,7 @@ import {
   serverTimestamp,
   setDoc,
   Timestamp,
+  updateDoc,
   where,
   writeBatch,
 } from 'firebase/firestore';
@@ -55,6 +56,29 @@ export function saveGuestVote(recId: string, score: number): Record<string, numb
 
 export function normalizeTurkish(text: string): string {
   return text.trim().toLocaleLowerCase('tr-TR');
+}
+
+export function formatAuthorDisplayName(rawName?: string | null): string {
+  const trimmed = (rawName || '').trim();
+  if (!trimmed) return 'Kullanıcı';
+  if (trimmed === 'tavsiyevar.net') return 'tavsiyevar.net';
+
+  const withoutEmailDomain = trimmed.includes('@') ? trimmed.split('@')[0].trim() : trimmed;
+  if (!withoutEmailDomain) return 'Kullanıcı';
+
+  const parts = withoutEmailDomain.split(/\s+/).filter(Boolean);
+  if (parts.length <= 1) {
+    return withoutEmailDomain.slice(0, 100);
+  }
+
+  const lastClean = parts[parts.length - 1].replace(/\.+$/g, '');
+  const firstParts = parts.slice(0, -1).join(' ');
+  const initialChar = Array.from(lastClean)[0];
+  if (!initialChar) {
+    return firstParts.slice(0, 100) || 'Kullanıcı';
+  }
+
+  return `${firstParts} ${initialChar.toLocaleUpperCase('tr-TR')}.`.slice(0, 100);
 }
 
 function readAsDataURL(file: File): Promise<string> {
@@ -199,7 +223,10 @@ export function subscribePublicRecommendations(
             ratingSum: Number(d.ratingSum) || 0,
             ratingCount: Number(d.ratingCount) || 0,
             authorId: typeof d.authorId === 'string' ? d.authorId : undefined,
-            authorName: typeof d.authorName === 'string' ? d.authorName : undefined,
+            authorName:
+              typeof d.authorName === 'string' && d.authorName.trim()
+                ? formatAuthorDisplayName(d.authorName)
+                : undefined,
             createdAtMs: toMillis(d.createdAt),
           };
         });
@@ -302,7 +329,9 @@ export async function createRecommendationInFirestore(
 ): Promise<string> {
   const recId = `rec-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
   const path = `recommendations/${recId}`;
-  const authorName = (user.displayName || user.email?.split('@')[0] || 'Kullanıcı').slice(0, 100);
+  const authorName = formatAuthorDisplayName(
+    user.displayName || user.email?.split('@')[0] || 'Kullanıcı',
+  );
   const cleanLocation = input.location?.trim().slice(0, 100);
 
   try {
@@ -413,7 +442,9 @@ export function subscribeRecommendationComments(
           recId,
           text: String(d.text || ''),
           authorId: String(d.authorId || ''),
-          authorName: String(d.authorName || 'Kullanıcı'),
+          authorName: formatAuthorDisplayName(
+            typeof d.authorName === 'string' ? d.authorName : 'Kullanıcı',
+          ),
           createdAtMs: toMillis(d.createdAt),
         };
       });
@@ -437,7 +468,9 @@ export async function createCommentInFirestore(
 ): Promise<string> {
   const commentId = `cmt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
   const path = `recommendations/${recId}/comments/${commentId}`;
-  const authorName = (user.displayName || user.email?.split('@')[0] || 'Kullanıcı').slice(0, 100);
+  const authorName = formatAuthorDisplayName(
+    user.displayName || user.email?.split('@')[0] || 'Kullanıcı',
+  );
   const cleanText = text.trim().slice(0, 600);
 
   try {
@@ -464,5 +497,61 @@ export async function deleteCommentInFirestore(
     await deleteDoc(doc(db, 'recommendations', recId, 'comments', commentId));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function sanitizeExistingAuthorNamesIfAdmin(user: User): Promise<void> {
+  if (!user.emailVerified || user.email !== 'yorganciyonca@gmail.com') return;
+
+  try {
+    const recsSnap = await getDocs(
+      query(collection(db, 'recommendations'), where('isPublic', '==', true)),
+    );
+
+    for (const recDoc of recsSnap.docs) {
+      const recData = recDoc.data();
+      if (typeof recData.authorName === 'string' && recData.authorName !== 'tavsiyevar.net') {
+        const masked = formatAuthorDisplayName(recData.authorName);
+        if (masked !== recData.authorName) {
+          try {
+            await updateDoc(doc(db, 'recommendations', recDoc.id), {
+              authorName: masked,
+              updatedAt: serverTimestamp(),
+            });
+          } catch {
+            // Skip individual doc update failure
+          }
+        }
+      }
+
+      try {
+        const commentsSnap = await getDocs(
+          query(
+            collection(db, 'recommendations', recDoc.id, 'comments'),
+            where('isPublic', '==', true),
+          ),
+        );
+        for (const cmtDoc of commentsSnap.docs) {
+          const cmtData = cmtDoc.data();
+          if (typeof cmtData.authorName === 'string') {
+            const maskedCmtAuthor = formatAuthorDisplayName(cmtData.authorName);
+            if (maskedCmtAuthor !== cmtData.authorName) {
+              try {
+                await updateDoc(
+                  doc(db, 'recommendations', recDoc.id, 'comments', cmtDoc.id),
+                  { authorName: maskedCmtAuthor },
+                );
+              } catch {
+                // Skip individual comment update failure
+              }
+            }
+          }
+        }
+      } catch {
+        // Skip comment subcollection read failure
+      }
+    }
+  } catch {
+    // Ignore background sanitization failure
   }
 }

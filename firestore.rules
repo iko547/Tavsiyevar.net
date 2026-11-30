@@ -64,6 +64,7 @@ service cloud.firestore {
         ])
         && data.product is string && data.product.size() >= 2 && data.product.size() <= 180
         && data.category is string && data.category in [
+          'Deneyim',
           'Yemek & Mekan',
           'Ev Aletleri',
           'Ses & Görüntü',
@@ -141,6 +142,10 @@ service cloud.firestore {
             && incoming().diff(existing()).affectedKeys().hasOnly(['product', 'category', 'location', 'duration', 'note', 'media', 'updatedAt'])
           )
           || (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['authorName', 'updatedAt'])
+          )
+          || (
             incoming().diff(existing()).affectedKeys().hasOnly(['ratingSum', 'ratingCount', 'updatedAt'])
             && (
               (
@@ -173,6 +178,17 @@ service cloud.firestore {
           && incoming().createdAt == request.time
           && exists(/databases/$(database)/documents/recommendations/$(recId))
           && get(/databases/$(database)/documents/recommendations/$(recId)).data.isPublic == true;
+
+        allow update: if isAdmin()
+          && isValidId(recId)
+          && isValidId(commentId)
+          && isValidComment(incoming(), recId)
+          && incoming().recId == existing().recId
+          && incoming().authorId == existing().authorId
+          && incoming().isPublic == existing().isPublic
+          && incoming().createdAt == existing().createdAt
+          && incoming().text == existing().text
+          && incoming().diff(existing()).affectedKeys().hasOnly(['authorName']);
 
         allow delete: if isVerified()
           && isValidId(recId)

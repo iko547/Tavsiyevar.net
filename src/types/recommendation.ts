@@ -1,4 +1,5 @@
 export type Category =
+  | 'Deneyim'
   | 'Yemek & Mekan'
   | 'Ev Aletleri'
   | 'Ses & Görüntü'

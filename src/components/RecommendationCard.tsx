@@ -8,6 +8,7 @@ import {
 import {
   createCommentInFirestore,
   deleteCommentInFirestore,
+  formatAuthorDisplayName,
   subscribeRecommendationComments,
 } from '../utils/storage';
 import { BrandEmblem } from './BrandEmblem';
@@ -93,6 +94,10 @@ export function RecommendationCard({
   const avg = item.ratingCount > 0 ? (item.ratingSum / item.ratingCount).toFixed(1) : '0.0';
   const activeRating = hoverScore ?? item.userRating ?? 0;
   const visibleMedia = (item.media || []).filter((m) => !failedMediaIds[m.id]);
+  const displayAuthorName =
+    item.authorName && item.authorName !== 'tavsiyevar.net'
+      ? formatAuthorDisplayName(item.authorName)
+      : null;
 
   const handleConfirmDelete = async () => {
     if (!onDelete || isDeleting) return;
@@ -217,7 +222,7 @@ export function RecommendationCard({
             <h2 className="text-base leading-[1.35] font-bold tracking-[-0.01em] text-slate-900">
               {item.product}
             </h2>
-            {(item.location || (item.authorName && item.authorName !== 'tavsiyevar.net')) && (
+            {(item.location || displayAuthorName) && (
               <div className="mt-1.5 flex flex-wrap items-center gap-2">
                 {item.location && (
                   <span
@@ -241,9 +246,9 @@ export function RecommendationCard({
                     <span>{item.location}</span>
                   </span>
                 )}
-                {item.authorName && item.authorName !== 'tavsiyevar.net' && (
+                {displayAuthorName && (
                   <span className="text-[11.5px] font-medium text-slate-500">
-                    Paylaşan: {item.authorName}
+                    Paylaşan: {displayAuthorName}
                   </span>
                 )}
               </div>
@@ -417,7 +422,9 @@ export function RecommendationCard({
                         >
                           <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
                             <div className="flex items-center gap-2 text-[11.5px]">
-                              <span className="font-bold text-slate-800">{comment.authorName}</span>
+                              <span className="font-bold text-slate-800">
+                                {formatAuthorDisplayName(comment.authorName)}
+                              </span>
                               <span className="text-slate-400">·</span>
                               <span className="text-slate-500">
                                 {formatCommentDate(comment.createdAtMs)}

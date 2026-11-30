@@ -1,6 +1,7 @@
 import { Category, CategoryFilter, Recommendation } from '../types/recommendation';
 
 export const CATEGORIES: Category[] = [
+  'Deneyim',
   'Yemek & Mekan',
   'Ev Aletleri',
   'Ses & Görüntü',
