@@ -410,8 +410,13 @@ export function RecommendationCard({
                 ) : comments.length > 0 ? (
                   <ul className="space-y-2">
                     {comments.map((comment) => {
+                      const isCommentOwner = Boolean(
+                        currentUser?.emailVerified &&
+                          comment.authorId &&
+                          comment.authorId === currentUser.uid,
+                      );
                       const canDeleteComment = Boolean(
-                        currentUser && (comment.authorId === currentUser.uid || isAdmin),
+                        currentUser?.emailVerified && (isCommentOwner || isAdmin),
                       );
                       const isConfirming = confirmCommentDeleteId === comment.id;
                       const isDeletingThis = deletingCommentId === comment.id;
@@ -434,9 +439,14 @@ export function RecommendationCard({
                               <button
                                 type="button"
                                 onClick={() => setConfirmCommentDeleteId(comment.id)}
+                                title={
+                                  isCommentOwner
+                                    ? 'Kendi yorumunu sil'
+                                    : 'Yönetici yetkisiyle yorumu sil'
+                                }
                                 className="cursor-pointer text-[11px] font-semibold text-slate-400 transition-colors hover:text-red-600"
                               >
-                                Sil
+                                {isCommentOwner ? 'Sil' : 'Yönetici Sil'}
                               </button>
                             )}
                             {canDeleteComment && isConfirming && (

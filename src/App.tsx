@@ -859,8 +859,8 @@ export default function App() {
             {filteredRecommendations.map((item) => {
               const canDelete = Boolean(
                 !item.isSeedPreview &&
-                  user &&
-                  (item.authorId === user.uid || isCurrentUserAdmin),
+                  user?.emailVerified &&
+                  ((item.authorId && item.authorId === user.uid) || isCurrentUserAdmin),
               );
               return (
                 <RecommendationCard
